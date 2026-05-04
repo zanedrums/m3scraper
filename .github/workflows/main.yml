@@ -1,0 +1,52 @@
+name: M3List New Listing Alert
+
+on:
+  schedule:
+    # Runs every 30 minutes
+    - cron: "*/30 * * * *"
+  workflow_dispatch: # Allows manual trigger from GitHub UI
+
+jobs:
+  check-listings:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          # Need write access to commit the state file back
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install playwright
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Restore known listings state
+        uses: actions/cache@v4
+        with:
+          path: known_listings.json
+          key: known-listings-${{ github.run_id }}
+          restore-keys: |
+            known-listings-
+
+      - name: Run scraper
+        env:
+          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          EMAIL_RECIPIENT: ${{ secrets.EMAIL_RECIPIENT }}
+          FILTER_GENERATION: ${{ secrets.FILTER_GENERATION }}  # Optional: E30, E46, F80, etc.
+        run: python scraper.py
+
+      - name: Save updated state
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: known_listings.json
+          key: known-listings-${{ github.run_id }}
